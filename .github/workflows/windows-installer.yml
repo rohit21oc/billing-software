@@ -1,0 +1,61 @@
+# Builds Billing-Software-Setup.exe on a Windows runner (Inno Setup needs Windows).
+# Run it by hand (Actions > Windows installer > Run workflow) or push a tag like v1.10.89.
+# On a tag it also attaches the Setup to the GitHub release of that tag.
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Inno Setup 6
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+
+      - name: WebView2 SDK and runtime installer (the build checks their SHA-256)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force .installer-cache\webview2-sdk, .installer-cache\webview2-bootstrapper | Out-Null
+          Invoke-WebRequest https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4258.31 -OutFile .installer-cache\webview2-sdk\pkg.zip
+          Expand-Archive .installer-cache\webview2-sdk\pkg.zip -DestinationPath .installer-cache\webview2-sdk\pkg -Force
+          Invoke-WebRequest https://go.microsoft.com/fwlink/p/?LinkId=2124703 -OutFile .installer-cache\webview2-bootstrapper\MicrosoftEdgeWebview2Setup.exe
+
+      - name: Tests
+        run: npm test
+
+      - name: Build the Setup
+        run: npm run release:exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Billing-Software-Setup
+          path: release-build/Billing-Software-Setup.exe
+
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ github.ref_name }}" 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create "${{ github.ref_name }}" --title "Billing Software ${{ github.ref_name }}" --notes "Windows 10/11 installer: Billing-Software-Setup.exe" }
+          gh release upload "${{ github.ref_name }}" release-build/Billing-Software-Setup.exe --clobber

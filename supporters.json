@@ -1,0 +1,8 @@
+{
+  "_how": "Support tracker shown on the Support & About page. totalReceived: rupees received. supporters: number of people. people: each named supporter (name, amount, date). thanks: names only. goal: optional target. Add names only with the supporter's permission.",
+  "currency": "INR",
+  "totalReceived": 0,
+  "supporters": 0,
+  "thanks": [],
+  "people": []
+}
